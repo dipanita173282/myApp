@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+
+
+<head>
+    <meta charset="UTF-8">
+    <title>2D + 3D Interactive Canvas Demo</title>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --text-color: #000;
+            --canvas-bg: #fff;
+            --border-color: #000;
+        }
+
+
+        body.dark {
+            --bg-color: #121212;
+            --text-color: #eaeaea;
+            --canvas-bg: #222;
+            --border-color: #ccc;
+        }
+
+
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            transition: all 0.3s ease;
+        }
+
+        #parentComponent {
+            padding: 10px 10px;
+            margin: 150px 50px;
+        }
+
+
+        h1 {
+            margin-top: 20px;
+        }
+
+
+        .controls {
+            margin: 10px;
+        }
+
+
+        select,
+        input,
+        button {
+            margin: 5px;
+            padding: 6px 10px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            background: var(--canvas-bg);
+            color: var(--text-color);
+        }
+
+
+        canvas {
+            border: 2px solid var(--border-color);
+            background: var(--canvas-bg);
+            margin-top: 10px;
+            transition: all 0.3s ease;
+        }
+
+
+        #canvas2D {
+            margin: auto;
+        }
+
+
+        .active {
+            display: block;
+        }
+
+
+        #screenshotBox {
+            margin-top: 20px;
+            border: 2px dashed var(--border-color);
+            padding: 10px;
+            width: 720px;
+            margin-inline: auto;
+            background: var(--canvas-bg);
+            transition: all 0.3s ease;
+        }
+
+
+        #screenshotBox img {
+            max-width: 100%;
+            border: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+
+
+<body>
+    <div id="parentComponent">
+
+
+        <h1>🎨 2D + 🧊 3D Interactive Canvas Demo</h1>
+
+
+        <div class="controls">
+            <button id="mode2D">🖌️ 2D Mode</button>
+            <button id="takeScreenshot">📸 Take Screenshot</button>
+            <button id="toggleTheme">🌓 Toggle Dark Mode</button> <!-- ✅ New Button -->
+        </div>
+
+
+        <div id="controls2D" class="controls">
+            <label>Shape:
+                <select id="shapeSelect">
+                    <option value="rectangle">Rectangle</option>
+                    <option value="circle">Circle</option>
+                    <option value="triangle">Triangle</option>
+                    <option value="line">Line</option>
+                    <option value="box3d">3D Box</option>
+                    <option value="cylinder">Cylinder (3D)</option>
+                </select>
+            </label>
+            <label>Color:
+                <input type="color" id="colorPicker" value="#007bff">
+            </label>
+            <label>Size:
+                <input type="number" id="sizeInput" value="80" min="20" max="200" style="width: 40px;">
+            </label>
+            <button onclick="clearCanvas()">Clear</button>
+            <button id="deleteShapeBtn">Delete Selected</button>
+            <button id="drawAllShapesBtn">🎯 Draw All Shapes</button>
+        </div>
+
+
+        <canvas id="canvas2D" width="700" height="400" class="active"></canvas>
+
+
+        <div id="screenshotBox">
+            <h3>📷 Screenshot Preview</h3>
+            <img id="screenshotImage" src="" alt="Screenshot will appear here" />
+        </div>
+
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.161.0/examples/js/controls/OrbitControls.js"></script>
+
+
+    <script>
+        // ===================== 2D CANVAS =====================
+        const canvas = document.getElementById('canvas2D');
+        const ctx = canvas.getContext('2d');
+        const shapeSelect = document.getElementById('shapeSelect');
+        const colorPicker = document.getElementById('colorPicker');
+        const sizeInput = document.getElementById('sizeInput');
+        const screenshotImg = document.getElementById('screenshotImage');
+        const toggleThemeBtn = document.getElementById('toggleTheme');
+
+
+        let shapes = [], draggingShape = null, selectedShape = null, offsetX = 0, offsetY = 0, isDragging = false;
+
+
+        // ===================== DARK MODE TOGGLE =====================
+        toggleThemeBtn.addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            if (document.body.classList.contains('dark')) {
+                toggleThemeBtn.textContent = '☀️ Light Mode';
+            } else {
+                toggleThemeBtn.textContent = '🌓 Dark Mode';
+            }
+            drawAllShapes();
+        });
+
+
+        // ===================== SHAPE EVENTS =====================
+        canvas.addEventListener('click', e => {
+            if (isDragging) { isDragging = false; return; }
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left, y = e.clientY - rect.top;
+            const size = parseInt(sizeInput.value), color = colorPicker.value, type = shapeSelect.value;
+            selectedShape = getShapeAt(x, y);
+            if (selectedShape) { drawAllShapes(); return; }
+            shapes.push({ type, x, y, size, color });
+            drawAllShapes();
+        });
+
+
+        canvas.addEventListener('mousedown', e => {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+            for (let i = shapes.length - 1; i >= 0; i--) {
+                if (isMouseOverShape(mx, my, shapes[i])) {
+                    draggingShape = shapes[i];
+                    selectedShape = draggingShape;
+                    offsetX = mx - draggingShape.x;
+                    offsetY = my - draggingShape.y;
+                    break;
+                }
+            }
+            drawAllShapes();
+        });
+        canvas.addEventListener('mousemove', e => {
+            if (draggingShape) {
+                isDragging = true;
+                const rect = canvas.getBoundingClientRect();
+                const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+                draggingShape.x = mx - offsetX;
+                draggingShape.y = my - offsetY;
+                drawAllShapes();
+            }
+        });
+        canvas.addEventListener('mouseup', () => draggingShape = null);
+        document.addEventListener('keydown', e => {
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selectedShape) {
+                shapes = shapes.filter(s => s !== selectedShape);
+                selectedShape = null;
+                drawAllShapes();
+            }
+        });
+
+
+        function getShapeAt(x, y) { for (let i = shapes.length - 1; i >= 0; i--) if (isMouseOverShape(x, y, shapes[i])) return shapes[i]; return null; }
+        function isMouseOverShape(mx, my, s) {
+            const half = s.size / 2;
+            if (s.type === 'rectangle' || s.type === 'box3d' || s.type === 'cylinder') return mx > s.x - half && mx < s.x + half && my > s.y - half && my < s.y + half;
+            if (s.type === 'circle') return Math.hypot(mx - s.x, my - s.y) < half;
+            if (s.type === 'triangle') return mx > s.x - half && mx < s.x + half && my > s.y - half && my < s.y + half;
+            if (s.type === 'line') return Math.abs(my - s.y) < 5 && Math.abs(mx - s.x) < s.size;
+            return false;
+        }
+
+
+        function drawAllShapes() { ctx.clearRect(0, 0, canvas.width, canvas.height); shapes.forEach(s => drawShape(s)); if (selectedShape) highlightShape(selectedShape); }
+
+
+        function drawShape(s) {
+            const { x, y, size, color, type } = s;
+            ctx.strokeStyle = 'black'; ctx.lineWidth = 2; ctx.fillStyle = color;
+
+
+            if (type === 'rectangle') { ctx.fillRect(x - size / 2, y - size / 2, size, size); ctx.strokeRect(x - size / 2, y - size / 2, size, size); }
+            else if (type === 'circle') { ctx.beginPath(); ctx.arc(x, y, size / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+            else if (type === 'triangle') { ctx.beginPath(); ctx.moveTo(x, y - size / 2); ctx.lineTo(x - size / 2, y + size / 2); ctx.lineTo(x + size / 2, y + size / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+            else if (type === 'box3d') draw3DBox(x - size / 2, y - size / 2, size, color);
+            else if (type === 'line') { ctx.beginPath(); ctx.moveTo(x - size / 2, y); ctx.lineTo(x + size / 2, y); ctx.stroke(); }
+            else if (type === 'cylinder') {
+                const width = size;
+                const height = size;
+                const topRadiusX = width / 2;
+                const topRadiusY = width / 6;
+                const bottomY = y + height / 2;
+
+
+                ctx.beginPath();
+                ctx.ellipse(x, y - height / 4, topRadiusX, topRadiusY, 0, 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+
+
+                ctx.beginPath();
+                ctx.moveTo(x - topRadiusX, y - height / 4);
+                ctx.lineTo(x - topRadiusX, bottomY - height / 4);
+                ctx.lineTo(x + topRadiusX, bottomY - height / 4);
+                ctx.lineTo(x + topRadiusX, y - height / 4);
+                ctx.closePath();
+                ctx.fillStyle = shadeColor(color, -10); ctx.fill(); ctx.stroke();
+
+
+                ctx.beginPath();
+                ctx.ellipse(x, bottomY - height / 4, topRadiusX, topRadiusY, 0, 0, Math.PI * 2);
+                ctx.fillStyle = shadeColor(color, -20); ctx.fill(); ctx.stroke();
+            }
+        }
+
+
+        function highlightShape(s) { ctx.save(); ctx.strokeStyle = 'orange'; ctx.lineWidth = 3; ctx.setLineDash([5, 3]); ctx.strokeRect(s.x - s.size / 2 - 5, s.y - s.size / 2 - 5, s.size + 10, s.size + 10); ctx.restore(); }
+        function clearCanvas() { shapes = []; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        function deleteShape(s) { if (!s) return; shapes = shapes.filter(x => x !== s); if (selectedShape === s) selectedShape = null; drawAllShapes(); }
+        document.getElementById('deleteShapeBtn').addEventListener('click', () => { if (selectedShape) deleteShape(selectedShape); });
+        canvas.addEventListener('contextmenu', e => { e.preventDefault(); const rect = canvas.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top; const s = getShapeAt(mx, my); if (s) deleteShape(s); });
+
+
+        function draw3DBox(x, y, size, color) { const depth = size / 5; ctx.fillStyle = color; ctx.fillRect(x, y, size, size); ctx.fillStyle = shadeColor(color, -20); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + depth, y - depth); ctx.lineTo(x + size + depth, y - depth); ctx.lineTo(x + size, y); ctx.closePath(); ctx.fill(); ctx.fillStyle = shadeColor(color, -40); ctx.beginPath(); ctx.moveTo(x + size, y); ctx.lineTo(x + size + depth, y - depth); ctx.lineTo(x + size + depth, y + size - depth); ctx.lineTo(x + size, y + size); ctx.closePath(); ctx.fill(); }
+        function shadeColor(color, percent) { let f = parseInt(color.slice(1), 16), t = percent < 0 ? 0 : 255, p = Math.abs(percent) / 100, R = f >> 16, G = f >> 8 & 0x00FF, B = f & 0x0000FF; return "#" + (0x1000000 + (Math.round((t - R) * p) + R) * 0x10000 + (Math.round((t - G) * p) + G) * 0x100 + (Math.round((t - B) * p) + B)).toString(16).slice(1); }
+
+
+        document.getElementById('drawAllShapesBtn').addEventListener('click', () => {
+            const y = 150, size = 80;
+            shapes = [
+                { type: 'rectangle', x: 60, y, size, color: '#007bff' },
+                { type: 'circle', x: 170, y, size, color: '#ff4444' },
+                { type: 'triangle', x: 290, y, size, color: '#ffaa00' },
+                { type: 'line', x: 410, y, size, color: '#00ccff' },
+                { type: 'box3d', x: 530, y, size, color: '#9966ff' },
+                { type: 'cylinder', x: 650, y, size, color: '#00cc66' }
+            ];
+            drawAllShapes();
+        });
+
+
+        // ===================== 3D CANVAS =====================
+        let scene, camera, renderer, controls, cube, sphere, cylinder, lineObj;
+
+
+        function animate3D() { requestAnimationFrame(animate3D); controls.update(); renderer.render(scene, camera); }
+
+
+        // ===================== TOGGLE MODES =====================
+        document.getElementById('mode2D').addEventListener('click', () => {
+            document.getElementById('canvas2D').classList.add('active');
+            document.getElementById('controls2D').style.display = 'block';
+        });
+
+
+        // ===================== SCREENSHOT =====================
+        document.getElementById('takeScreenshot').addEventListener('click', () => {
+            let dataURL;
+            if (document.getElementById('canvas2D').classList.contains('active')) {
+                dataURL = canvas.toDataURL("image/png");
+            } else if (renderer) {
+                renderer.render(scene, camera);
+                dataURL = renderer.domElement.toDataURL("image/png");
+            }
+            if (dataURL) screenshotImg.src = dataURL;
+        });
+    </script>
+</body>
+
+
+</html>
